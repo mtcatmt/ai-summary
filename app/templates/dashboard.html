@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+
+{% block content %}
+<main class="layout">
+  <aside class="sidebar card">
+    <section>
+      <h2>プロジェクト作成</h2>
+      <form method="post" action="{{ url_for('main.create_project') }}" class="stack">
+        <input type="text" name="project_name" placeholder="新しいプロジェクト名" required>
+        <button type="submit">追加</button>
+      </form>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <h2>プロジェクト一覧</h2>
+        <span class="chip">{{ projects|length }}件</span>
+      </div>
+      <div class="project-list">
+        {% for project in projects %}
+          <a class="project-item {% if selected_project and selected_project.project_id == project.project_id %}active{% endif %}"
+             href="{{ url_for('main.index', project_id=project.project_id) }}">
+            <strong>{{ project.project_name }}</strong>
+            <span>pending {{ project.pending_count or 0 }} / processed {{ project.processed_count or 0 }} / failed {{ project.failed_count or 0 }}</span>
+          </a>
+        {% else %}
+          <p class="muted">まだプロジェクトがありません。</p>
+        {% endfor %}
+      </div>
+    </section>
+  </aside>
+
+  <section class="content">
+    {% if selected_project %}
+      <div class="card stack gap-lg">
+        <section>
+          <div class="section-head">
+            <h2>{{ selected_project.project_name }}</h2>
+            <div class="status-line">
+              <span class="chip">OpenAI {% if openai_enabled %}ON{% else %}OFF{% endif %}</span>
+              <form method="post" action="{{ url_for('main.run_project', project_id=selected_project.project_id) }}">
+                <button class="primary" type="submit">このプロジェクトを実行</button>
+              </form>
+            </div>
+          </div>
+          {% if openai_enabled %}
+            <p class="notice-text">この実行では、処理対象URLから取得した本文を OpenAI API に送信して要約を生成します。</p>
+          {% else %}
+            <p class="notice-text">APIキー未設定のため、OpenAIには送信せずフォールバック要約を使います。</p>
+          {% endif %}
+          <div class="inline-forms">
+            <form method="post" action="{{ url_for('main.rename_project', project_id=selected_project.project_id) }}" class="inline-form">
+              <input type="text" name="project_name" value="{{ selected_project.project_name }}" required>
+              <button type="submit">名前変更</button>
+            </form>
+            <form method="post" action="{{ url_for('main.delete_project', project_id=selected_project.project_id) }}" onsubmit="return confirm('このプロジェクトを削除しますか？');">
+              <button class="danger" type="submit">削除</button>
+            </form>
+          </div>
+        </section>
+
+        <section>
+          <h3>共有URLを追加</h3>
+          <form method="post" action="{{ url_for('main.add_project_url', project_id=selected_project.project_id) }}" class="stack">
+            <input type="url" name="shared_url" placeholder="https://chatgpt.com/share/..." required>
+            <button type="submit">URL登録</button>
+          </form>
+        </section>
+
+        <section>
+          <div class="section-head">
+            <h3>URL一覧</h3>
+            <span class="chip">{{ project_urls|length }}件</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>URL</th>
+                  <th>登録日時</th>
+                  <th>状態</th>
+                  <th>失敗理由</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for item in project_urls %}
+                  <tr>
+                    <td><a href="{{ item.shared_url }}" target="_blank" rel="noreferrer">{{ item.shared_url }}</a></td>
+                    <td>{{ item.registered_at }}</td>
+                    <td><span class="status {{ item.status }}">{{ item.status }}</span></td>
+                    <td>{{ item.failed_reason or "-" }}</td>
+                    <td>
+                      {% if item.status == "failed" %}
+                        <form method="post" action="{{ url_for('main.retry_failed_url', project_id=selected_project.project_id, url_id=item.url_id) }}">
+                          <button type="submit">再試行に戻す</button>
+                        </form>
+                      {% else %}
+                        <span class="muted">-</span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% else %}
+                  <tr>
+                    <td colspan="5" class="muted">URLはまだ登録されていません。</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="summary-grid">
+          <div>
+            <div class="section-head">
+              <h3>要約一覧</h3>
+              <span class="chip">{{ summaries|length }}件</span>
+            </div>
+            <div class="summary-list">
+              {% for summary in summaries %}
+                <a class="summary-item {% if selected_summary and selected_summary.summary_id == summary.summary_id %}active{% endif %}"
+                   href="{{ url_for('main.index', project_id=selected_project.project_id, summary_id=summary.summary_id) }}">
+                  <strong>{{ summary.title }}</strong>
+                  <span>{{ summary.filename }}</span>
+                  <span>{{ summary.created_at }}</span>
+                </a>
+              {% else %}
+                <p class="muted">まだ要約ファイルはありません。</p>
+              {% endfor %}
+            </div>
+          </div>
+          <div>
+            <div class="section-head">
+              <h3>要約内容</h3>
+              {% if selected_summary %}
+                <span class="chip">{{ selected_summary.filename }}</span>
+              {% endif %}
+            </div>
+            <pre class="summary-viewer">{% if summary_content %}{{ summary_content }}{% else %}要約を選択すると本文を表示します。{% endif %}</pre>
+          </div>
+        </section>
+      </div>
+    {% else %}
+      <section class="card empty-state">
+        <h2>プロジェクトを作成してください</h2>
+        <p>左側からプロジェクトを追加すると、URL登録と要約生成を始められます。</p>
+      </section>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}
